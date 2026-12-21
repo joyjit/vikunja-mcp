@@ -2,13 +2,19 @@
 
 ## Unreleased
 
+## 0.3.10 — 2026-12-21
+
 ### Security
 
+- Pin `cross-spawn` override to `^7.1.2` so production `npm audit`
+  clears GHSA-ghv9-86vm-4v8m / GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f
+  (#57)
 - Bump locked `semver` to 7.8.6 so production `npm audit` clears
-  GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing)
+  GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing) (#58)
 - Add weekly **Production Audit Fix** workflow: lockfile-only
   `npm audit fix --omit=dev` opens a PR when the production gate is
   red (no auto-merge; files an issue when a manual override is needed)
+  (#58)
 
 ## 0.3.9 — 2026-11-16
 

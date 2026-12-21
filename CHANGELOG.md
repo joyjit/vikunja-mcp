@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Security
+
+- Bump locked `semver` to 7.8.6 so production `npm audit` clears
+  GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing)
+- Add weekly **Production Audit Fix** workflow: lockfile-only
+  `npm audit fix --omit=dev` opens a PR when the production gate is
+  red (no auto-merge; files an issue when a manual override is needed)
+
 ## 0.3.9 — 2026-11-16
 
 ### Security

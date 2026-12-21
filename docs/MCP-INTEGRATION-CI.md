@@ -15,6 +15,9 @@ Live tests against a **real Vikunja** in ephemeral Docker. Unit/coverage CI
    `vikunja/vikunja:latest`. Does **not** block PRs; signals when a new stable
    release drifts from the pin.
 6. `.github/dependabot.yml` — weekly PRs for npm and GitHub Actions.
+7. `.github/workflows/prod-audit-fix.yml` — Mondays after Security
+   Scan: lockfile-only production `npm audit fix` PR (or tracking
+   issue when parents pin a vulnerable range). No auto-merge.
 
 ## Commands
 

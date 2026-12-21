@@ -1,0 +1,179 @@
+name: Production Audit Fix
+
+# After the weekly Security Scan: if production `npm audit --omit=dev` is
+# red, try a lockfile-only fix and open a PR. Does not auto-merge.
+# When parents pin a vulnerable range, Dependabot / audit fix cannot
+# resolve it — open (or refresh) a tracking issue for a manual override.
+
+on:
+  schedule:
+    # Mondays 01:00 UTC (one hour after Security Scan at 00:00)
+    - cron: '0 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+env:
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  BRANCH_NAME: chore/npm-audit-fix-production
+  ISSUE_TITLE: 'chore: production npm audit needs manual fix'
+
+jobs:
+  fix:
+    name: Fix or file issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check production audit
+        id: check
+        run: |
+          set +e
+          npm audit --omit=dev > /tmp/audit-before.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/audit-before.txt
+          if [ "$code" -eq 0 ]; then
+            echo "needs_fix=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_fix=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip when production audit is clean
+        if: steps.check.outputs.needs_fix != 'true'
+        run: echo "Production npm audit is clean — nothing to do."
+
+      - name: Attempt lockfile-only audit fix
+        if: steps.check.outputs.needs_fix == 'true'
+        run: |
+          npm audit fix --omit=dev --package-lock-only
+          npm ci
+
+      - name: Re-check production audit
+        id: recheck
+        if: steps.check.outputs.needs_fix == 'true'
+        run: |
+          set +e
+          npm audit --omit=dev > /tmp/audit-after.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/audit-after.txt
+          if [ "$code" -eq 0 ]; then
+            echo "fixed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fixed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update fix PR
+        if: >
+          steps.check.outputs.needs_fix == 'true' &&
+          steps.recheck.outputs.fixed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- package-lock.json package.json; then
+            echo "Audit clean but working tree unchanged — nothing to push."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH_NAME"
+          git add package-lock.json package.json
+          git commit -m "fix(ci): refresh lockfile for production npm audit" \
+            -m "Opened by the Production Audit Fix workflow." \
+            -m "Security Scan gates on: npm audit --omit=dev"
+
+          git push -u origin "HEAD:$BRANCH_NAME" --force-with-lease
+
+          existing="$(gh pr list \
+            --head "$BRANCH_NAME" \
+            --state open \
+            --json number \
+            --jq '.[0].number')"
+
+          if [ -n "$existing" ]; then
+            echo "PR #$existing already open — updated branch."
+            exit 0
+          fi
+
+          gh pr create \
+            --title "fix(ci): refresh lockfile for production npm audit" \
+            --body "$(cat <<EOF
+          ## Summary
+          Weekly **Production Audit Fix** found a failing
+          \`npm audit --omit=dev\` and cleared it with a lockfile-only
+          \`npm audit fix\`.
+
+          ## Test plan
+          - [ ] Security Scan / CI green on this PR
+          - [ ] \`npm audit --omit=dev\` → 0 vulnerabilities
+
+          ## Notes
+          - Opened automatically (no auto-merge).
+          - Dev-only findings stay on the non-blocking weekly full audit.
+          EOF
+          )"
+
+      - name: Open or refresh tracking issue when fix is insufficient
+        if: >
+          steps.check.outputs.needs_fix == 'true' &&
+          steps.recheck.outputs.fixed != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          body_file="$(mktemp)"
+          {
+            echo '## Production npm audit still red'
+            echo
+            echo 'Lockfile-only `npm audit fix --omit=dev` did not clear'
+            echo 'the gate. A manual `overrides` pin (or parent bump) is'
+            echo 'likely needed — same pattern as past cross-spawn / hono'
+            echo 'fixes.'
+            echo
+            echo '### Before'
+            echo
+            echo '```'
+            cat /tmp/audit-before.txt
+            echo '```'
+            echo
+            echo '### After lockfile-only fix'
+            echo
+            echo '```'
+            cat /tmp/audit-after.txt
+            echo '```'
+            echo
+            echo '_Opened by the **Production Audit Fix** workflow._'
+          } > "$body_file"
+
+          existing="$(gh issue list \
+            --state open \
+            --search "in:title \"$ISSUE_TITLE\"" \
+            --json number \
+            --jq '.[0].number')"
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "$body_file"
+            echo "Updated issue #$existing"
+          else
+            gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body-file "$body_file"
+          fi

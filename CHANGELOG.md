@@ -2,14 +2,16 @@
 
 ## Unreleased
 
+## 0.3.11 — 2027-01-01
+
 ### Security
 
 - Raise nested `hono` override to `^4.13.28` so production `npm audit`
-  clears GHSA-fchq-xxfc-3c5m (Lambda Host-header path confusion)
-- Bump `js-yaml` overrides to 4.3.3 / 3.15.3 (GHSA-2xrw-5p2q-h55j)
+  clears GHSA-fchq-xxfc-3c5m (Lambda Host-header path confusion) (#61)
+- Bump `js-yaml` overrides to 4.3.3 / 3.15.3 (GHSA-2xrw-5p2q-h55j) (#61)
 - Pin nested `glob` `^15.0.14`, `minimatch@9`/`@10` `^11.0.26`,
   `brace-expansion` 5.1.6, and `semver@6` 6.3.2 so the full audit
-  clears the remaining test/lint advisories
+  clears the remaining test/lint advisories (#61)
 
 ## 0.3.10 — 2026-12-21
 
